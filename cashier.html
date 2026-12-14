@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نقطة البيع والكاشير - نظام الفروع (markt-b8f57)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { cairo: ['Cairo', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Cairo', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#f4f6f9] text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
+
+  <!-- إشعار علوي -->
+  <div id="posToast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-sm w-[92%] bg-slate-900 dark:bg-slate-800 text-white border border-slate-700 rounded-xl shadow-2xl px-4 py-3 text-xs font-semibold flex items-center gap-2.5">
+    <i id="posToastIcon" class="fa-solid fa-circle-check text-emerald-400 text-base shrink-0"></i>
+    <span id="posToastMsg" class="flex-1"></span>
+  </div>
+
+  <!-- شريط علوي -->
+  <header class="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 py-3 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="bg-emerald-600 text-white w-9 h-9 rounded-xl flex items-center justify-center font-bold shrink-0">
+          <i class="fa-solid fa-cash-register text-sm"></i>
+        </span>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="font-bold text-sm sm:text-base truncate">شاشة الكاشير ونقطة البيع</h1>
+            <span id="cashierFirebaseBadge" class="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0">
+              Firebase: جاري الاتصال
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-0.5">
+            <select id="branchSelect" onchange="onBranchChanged()" class="border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-lg px-2.5 py-1 font-bold text-[11px]"></select>
+            <input type="text" id="cashierNameInput" value="كاشير الفرع" onchange="saveCashierName()" placeholder="اسم الكاشير" class="border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-lg px-2.5 py-1 font-bold text-[11px] w-32" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" onclick="openOpeningCashModal()" class="bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900 px-2.5 py-1.5 rounded-lg font-bold">
+          العهدة
+        </button>
+        <button type="button" onclick="openRefundModal()" class="bg-red-50 hover:bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-300 border border-red-200 dark:border-red-900 px-2.5 py-1.5 rounded-lg font-bold">
+          مرتجع
+        </button>
+        <button type="button" onclick="openCloseShiftModal()" class="bg-slate-800 hover:bg-slate-900 text-white px-2.5 py-1.5 rounded-lg font-bold">
+          إقفال وردية
+        </button>
+        <button type="button" onclick="togglePosTheme()" class="bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 px-2.5 py-1.5 rounded-lg font-bold">
+          <span id="posThemeLabel">ليلي</span>
+        </button>
+        <a href="admin.html" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1">
+          <i class="fa-solid fa-building-shield"></i>
+          <span>الإدارة</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+
+    <!-- عمود الأصناف والبحث (7 أعمدة) -->
+    <section class="lg:col-span-7 space-y-3">
+      <div class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-sm space-y-2.5">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input type="text" id="barcodeOrSearchInput" placeholder="امسح الباركود أو اكتب اسم الصنف واضغط Enter..." onkeydown="if(event.key==='Enter') handleBarcodeOrSearchEnter()" oninput="renderProductsGrid()" class="flex-1 border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold" />
+          <button type="button" onclick="handleBarcodeOrSearchEnter()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl shrink-0">
+            إضافة بالباركود
+          </button>
+        </div>
+
+        <!-- فلاتر الفئات -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button type="button" onclick="setCategory('all')" data-cat="all" class="cat-btn px-3 py-1 rounded-lg font-bold bg-blue-600 text-white shrink-0">الكل</button>
+          <button type="button" onclick="setCategory('meals')" data-cat="meals" class="cat-btn px-3 py-1 rounded-lg font-semibold bg-gray-100 dark:bg-slate-800 shrink-0">الوجبات</button>
+          <button type="button" onclick="setCategory('bakery')" data-cat="bakery" class="cat-btn px-3 py-1 rounded-lg font-semibold bg-gray-100 dark:bg-slate-800 shrink-0">المخبوزات</button>
+          <button type="button" onclick="setCategory('drinks')" data-cat="drinks" class="cat-btn px-3 py-1 rounded-lg font-semibold bg-gray-100 dark:bg-slate-800 shrink-0">المشروبات</button>
+          <button type="button" onclick="setCategory('desserts')" data-cat="desserts" class="cat-btn px-3 py-1 rounded-lg font-semibold bg-gray-100 dark:bg-slate-800 shrink-0">الحلويات</button>
+        </div>
+      </div>
+
+      <div id="productsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+    </section>
+
+    <!-- عمود الفاتورة الحالية وملخص الوردية (5 أعمدة) -->
+    <section class="lg:col-span-5 space-y-3">
+      <div class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-2">
+          <h2 class="font-bold text-sm">الفاتورة الحالية</h2>
+          <button type="button" onclick="clearCart()" class="text-red-500 hover:underline font-bold text-[11px]">تفريغ</button>
+        </div>
+
+        <div id="cartItemsBox" class="space-y-2 max-h-60 overflow-y-auto">
+          <div class="text-gray-400 text-center py-6">السلة فارغة — اختر صنفاً أو امسح باركود</div>
+        </div>
+
+        <div class="border-t border-gray-100 dark:border-slate-800 pt-2.5 space-y-1.5">
+          <div class="flex justify-between text-gray-500">
+            <span>المجموع الفرعي</span>
+            <span id="cartSubtotal">0.00 ج.م</span>
+          </div>
+          <div class="flex justify-between text-emerald-600 font-semibold">
+            <span>الخصومات</span>
+            <span id="cartDiscountTotal">0.00 ج.م</span>
+          </div>
+          <div class="flex justify-between text-sm font-bold text-blue-600 dark:text-blue-400 pt-1">
+            <span>الإجمالي النهائي</span>
+            <span id="cartGrandTotal">0.00 ج.م</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <select id="paymentMethodSelect" onchange="updateChangePreview()" class="border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold">
+            <option value="cash">نقدي (كاش)</option>
+            <option value="card">فيزا / بطاقة</option>
+            <option value="instapay">إنستا باي / محفظة</option>
+          </select>
+          <input type="number" id="cashReceivedInput" placeholder="المدفوع (ج.م)" oninput="updateChangePreview()" class="border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold" />
+        </div>
+
+        <div class="flex justify-between text-[11px] font-bold bg-gray-50 dark:bg-slate-800/70 px-3 py-2 rounded-xl">
+          <span>الباقي للعميل:</span>
+          <span id="changeDueLabel" class="text-emerald-600">0.00 ج.م</span>
+        </div>
+
+        <button type="button" onclick="checkoutSale()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow">
+          إصدار الفاتورة وحفظها أونلاين
+        </button>
+      </div>
+
+      <!-- ملخص وردية الفرع -->
+      <div class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-xs text-blue-600 dark:text-blue-400">ملخص الوردية الحالية للفرع</h3>
+          <span id="shiftOpeningBadge" class="text-[11px] text-gray-500">عهدة: 0 ج.م</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-gray-50 dark:bg-slate-800/70 rounded-xl p-2.5">
+            <div class="text-[10px] text-gray-500">مبيعات الفرع النشطة</div>
+            <div id="branchActiveSalesLabel" class="font-bold text-sm text-emerald-600 mt-0.5">0.00 ج.م</div>
+          </div>
+          <div class="bg-gray-50 dark:bg-slate-800/70 rounded-xl p-2.5">
+            <div class="text-[10px] text-gray-500">عدد فواتير الوردية</div>
+            <div id="branchActiveOrdersLabel" class="font-bold text-sm text-blue-600 mt-0.5">0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- نافذة تحديث العهدة -->
+  <div id="openingCashModal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-2xl p-4 space-y-3 text-xs border border-gray-200 dark:border-slate-800">
+      <h3 class="font-bold text-sm">تحديث عهدة الفرع</h3>
+      <input type="number" id="modalOpeningCashInput" min="0" step="1" class="w-full border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold" />
+      <div class="flex gap-2">
+        <button type="button" onclick="saveOpeningCashFromModal()" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl">حفظ</button>
+        <button type="button" onclick="closeModal('openingCashModal')" class="flex-1 bg-gray-200 dark:bg-slate-800 font-bold py-2 rounded-xl">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تنفيذ مرتجع -->
+  <div id="refundModal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs border border-gray-200 dark:border-slate-800">
+      <h3 class="font-bold text-sm text-red-500">تسجيل مرتجع على فاتورة</h3>
+      <input type="text" id="refundInvoiceIdInput" placeholder="رقم الفاتورة (مثال: INV-5103)" class="w-full border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold" />
+      <input type="number" id="refundAmountInput" placeholder="قيمة المرتجع (ج.م)" min="0.5" step="0.5" class="w-full border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold" />
+      <div class="flex gap-2">
+        <button type="button" onclick="submitRefund()" class="flex-1 bg-red-600 text-white font-bold py-2 rounded-xl">تأكيد المرتجع</button>
+        <button type="button" onclick="closeModal('refundModal')" class="flex-1 bg-gray-200 dark:bg-slate-800 font-bold py-2 rounded-xl">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة إقفال الوردية -->
+  <div id="closeShiftModal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-4 space-y-3 text-xs border border-gray-200 dark:border-slate-800">
+      <h3 class="font-bold text-sm text-amber-600">إقفال الوردية وأرشفة الفواتير</h3>
+      <div id="shiftExpectedSummary" class="bg-gray-50 dark:bg-slate-800/70 rounded-xl p-2.5 space-y-1"></div>
+      <input type="number" id="actualCashInput" placeholder="الكاش الفعلي في الدرج (ج.م)" min="0" step="0.5" class="w-full border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 rounded-xl px-3 py-2 font-bold" />
+      <div class="flex gap-2">
+        <button type="button" onclick="confirmCloseShift()" class="flex-1 bg-amber-600 text-white font-bold py-2 rounded-xl">إغلاق الوردية</button>
+        <button type="button" onclick="closeModal('closeShiftModal')" class="flex-1 bg-gray-200 dark:bg-slate-800 font-bold py-2 rounded-xl">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    const CASHIER_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBW0gaZr2ttOn__qdm1-O0GtqgWX18quwc",
+      authDomain: "markt-b8f57.firebaseapp.com",
+      projectId: "markt-b8f57",
+      storageBucket: "markt-b8f57.firebasestorage.app",
+      messagingSenderId: "193665824",
+      appId: "1:193665824:web:2b8681301b55fb6f011545",
+      measurementId: "G-33GLSTT32C"
+    };
+
+    const POS_STATE_DOC = ["pos_system_v2", "live_state"];
+    const POS_OPS_COLLECTION = "pos_operations_v2";
+    const POS_PENDING_OPS_KEY = "pos_pending_operations_v2";
+
+    const STATE_KEY = "pos_live_state_v2";
+    const LEGACY_STATE_KEY = "pos_live_state_v1";
+    const IDB_DB_NAME = "pos_backup_idb_v2";
+    const IDB_STORE_NAME = "snapshots";
+    const THEME_KEY = "pos_theme_mode";
+    const SELECTED_BRANCH_KEY = "pos_selected_branch_v2";
+    const CASHIER_NAME_KEY = "pos_cashier_name_v2";
+    const MAX_BRANCHES = 10;
+
+    const INITIAL_BRANCHES = [
+      "الفرع 1 - الرئيسي القاهرة",
+      "الفرع 2 - المعادي",
+      "الفرع 3 - مدينة نصر",
+      "الفرع 4 - مصر الجديدة",
+      "الفرع 5 - المرج",
+      "الفرع 6 - المطرية",
+      "الفرع 7 - شبرا",
+      "الفرع 8 - الجيزة",
+      "الفرع 9 - المهندسين",
+      "الفرع 10 - التجمع الخامس"
+    ];
+
+    const INITIAL_PRODUCTS = [
+      { id: 1, barcode: "6221001000014", name: "كريب دجاج سوبريم", cat: "meals", unitType: "unit", retail: 75, discount: 10 },
+      { id: 2, barcode: "6221001000021", name: "كريب شيكولاتة نوتيلا", cat: "desserts", unitType: "unit", retail: 45, discount: 10 },
+      { id: 3, barcode: "6221001000038", name: "بطاطس مقرمشة عائلي", cat: "meals", unitType: "unit", retail: 35, discount: 15 },
+      { id: 4, barcode: "6221001000045", name: "بيبسي عبوة", cat: "drinks", unitType: "unit", retail: 15, discount: 11 },
+      { id: 5, barcode: "6221001000052", name: "مياه معدنية طبيعية", cat: "drinks", unitType: "unit", retail: 8, discount: 15 },
+      { id: 6, barcode: "6221001000069", name: "قهوة إسبريسو", cat: "drinks", unitType: "unit", retail: 30, discount: 10 },
+      { id: 7, barcode: "2001007000000", name: "مخبوزات مشكلة بالوزن (كجم)", cat: "bakery", unitType: "weight", retail: 90, discount: 5 },
+      { id: 8, barcode: "2001008000000", name: "شرائح لحم مشوية بالوزن (كجم)", cat: "meals", unitType: "weight", retail: 280, discount: 0 }
+    ];
+
+    const DEFAULT_STATE = {
+      schemaVersion: 2,
+      dailySales: 0,
+      ordersCount: 0,
+      lastInvoiceSeq: 5102,
+      openingCash: 500,
+      openingCashByBranch: {},
+      centralWarehouse: {},
+      suppliers: [{ id: 1, name: "مورد التوريدات المركزية", phone: "01000000000" }],
+      purchases: [],
+      expenses: [],
+      invoices: [],
+      archivedInvoices: [],
+      returns: [],
+      shiftsHistory: [],
+      staff: [],
+      branches: INITIAL_BRANCHES,
+      products: INITIAL_PRODUCTS,
+      inventory: {},
+      activities: [],
+      approvals: [],
+      updatedAt: Date.now()
+    };
+
+    let cashierDb = null;
+    let cashierFbReady = false;
+    let syncingFromRemote = false;
+    let activeCategory = "all";
+    let cart = [];
+    let toastTimer = null;
+
+    function showPosToast(msg, type = "success") {
+      const box = document.getElementById("posToast");
+      const txt = document.getElementById("posToastMsg");
+      const icon = document.getElementById("posToastIcon");
+      if (!box || !txt || !icon) return;
+      txt.textContent = msg;
+      icon.className = type === "error"
+        ? "fa-solid fa-circle-xmark text-red-400 text-base shrink-0"
+        : type === "warn"
+        ? "fa-solid fa-triangle-exclamation text-amber-400 text-base shrink-0"
+        : "fa-solid fa-circle-check text-emerald-400 text-base shrink-0";
+      box.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add("hidden"), 2500);
+    }
+
+    function applyPosTheme() {
+      const dark = localStorage.getItem(THEME_KEY) === "dark";
+      document.documentElement.classList.toggle("dark", dark);
+      const lbl = document.getElementById("posThemeLabel");
+      if (lbl) lbl.textContent = dark ? "نهاري" : "ليلي";
+    }
+
+    function togglePosTheme() {
+      const next = localStorage.getItem(THEME_KEY) === "dark" ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, next);
+      applyPosTheme();
+    }
+
+    function normalizeState(rawObj) {
+      const parsed = rawObj && typeof rawObj === "object" ? rawObj : {};
+      const branches = Array.isArray(parsed.branches) && parsed.branches.length > 0
+        ? parsed.branches.slice(0, MAX_BRANCHES)
+        : [...INITIAL_BRANCHES];
+
+      const products = Array.isArray(parsed.products) && parsed.products.length > 0
+        ? parsed.products.map((p, i) => ({
+            id: p.id,
+            barcode: p.barcode || `6221001000${String(i + 1).padStart(3, "0")}`,
+            name: p.name,
+            cat: p.cat || "meals",
+            unitType: p.unitType === "weight" ? "weight" : "unit",
+            retail: Number(p.retail || 0),
+            discount: Number(p.discount || 0)
+          }))
+        : JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
+
+      const inventory = parsed.inventory && typeof parsed.inventory === "object" ? parsed.inventory : {};
+      branches.forEach(b => {
+        if (!inventory[b] || typeof inventory[b] !== "object") inventory[b] = {};
+        products.forEach(p => {
+          if (typeof inventory[b][p.id] !== "number") inventory[b][p.id] = Number(inventory[b][p.id] ?? 20);
+        });
+      });
+
+      const openingCashByBranch = parsed.openingCashByBranch && typeof parsed.openingCashByBranch === "object"
+        ? { ...parsed.openingCashByBranch }
+        : {};
+      branches.forEach(b => {
+        if (typeof openingCashByBranch[b] !== "number") {
+          openingCashByBranch[b] = Number(openingCashByBranch[b] ?? Number(parsed.openingCash || 0));
+        }
+      });
+
+      return {
+        ...DEFAULT_STATE,
+        ...parsed,
+        schemaVersion: 2,
+        branches,
+        products,
+        inventory,
+        openingCashByBranch,
+        centralWarehouse: parsed.centralWarehouse || {},
+        suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : DEFAULT_STATE.suppliers,
+        purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
+        expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+        archivedInvoices: Array.isArray(parsed.archivedInvoices) ? parsed.archivedInvoices : [],
+        returns: Array.isArray(parsed.returns) ? parsed.returns : [],
+        shiftsHistory: Array.isArray(parsed.shiftsHistory) ? parsed.shiftsHistory : [],
+        staff: Array.isArray(parsed.staff) ? parsed.staff : [],
+        activities: Array.isArray(parsed.activities) ? parsed.activities : [],
+        approvals: Array.isArray(parsed.approvals) ? parsed.approvals : [],
+        updatedAt: Number(parsed.updatedAt || Date.now())
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STATE_KEY);
+        if (!raw) {
+          const leg = localStorage.getItem(LEGACY_STATE_KEY);
+          const init = normalizeState(leg ? JSON.parse(leg) : DEFAULT_STATE);
+          localStorage.setItem(STATE_KEY, JSON.stringify(init));
+          return init;
+        }
+        return normalizeState(JSON.parse(raw));
+      } catch (e) {
+        return normalizeState(DEFAULT_STATE);
+      }
+    }
+
+    function openIdb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("IndexedDB unavailable"));
+        const req = indexedDB.open(IDB_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE_NAME)) db.createObjectStore(IDB_STORE_NAME, { keyPath: "id" });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function writeSnapshotToIdb(st) {
+      try {
+        const db = await openIdb();
+        const tx = db.transaction(IDB_STORE_NAME, "readwrite");
+        tx.objectStore(IDB_STORE_NAME).put({
+          id: "latest_snapshot",
+          savedAt: new Date().toISOString(),
+          savedAtAr: new Date().toLocaleString("ar-EG"),
+          schemaVersion: 2,
+          data: JSON.parse(JSON.stringify(st))
+        });
+      } catch (e) {}
+    }
+
+    function saveState(st, pushCloud = true) {
+      const norm = normalizeState({ ...st, updatedAt: Date.now() });
+      localStorage.setItem(STATE_KEY, JSON.stringify(norm));
+      writeSnapshotToIdb(norm);
+      if (pushCloud && !syncingFromRemote) {
+        syncCashierStateToCloud(norm);
+      }
+      renderShiftSummary();
+      renderProductsGrid();
+    }
+
+    function loadPendingOps() {
+      try { return JSON.parse(localStorage.getItem(POS_PENDING_OPS_KEY) || "[]"); }
+      catch (e) { return []; }
+    }
+
+    function savePendingOps(ops) {
+      try { localStorage.setItem(POS_PENDING_OPS_KEY, JSON.stringify(ops)); } catch (e) {}
+    }
+
+    function updateCashierCloudBadge() {
+      const badge = document.getElementById("cashierFirebaseBadge");
+      if (!badge) return;
+      if (cashierFbReady && navigator.onLine) {
+        badge.textContent = "Firebase: متصل";
+        badge.className = "bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0";
+      } else if (cashierFbReady) {
+        badge.textContent = "Firebase: أوفلاين";
+        badge.className = "bg-amber-50 text-amber-700 border border-amber-200 text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0";
+      } else {
+        badge.textContent = "Firebase: غير متصل";
+        badge.className = "bg-slate-100 text-slate-600 border border-slate-200 text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0";
+      }
+    }
+
+    async function flushPendingOperations() {
+      if (!cashierFbReady || !cashierDb || !navigator.onLine) return;
+      const queue = loadPendingOps();
+      if (!queue.length) return;
+      const remaining = [];
+      for (const op of queue) {
+        try {
+          await cashierDb.collection(POS_OPS_COLLECTION).doc(op.id).set(op, { merge: true });
+        } catch (e) {
+          remaining.push(op);
+        }
+      }
+      savePendingOps(remaining);
+    }
+
+    async function recordPosOperation(type, payload = {}) {
+      const opId = `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const operationDoc = {
+        id: opId,
+        type,
+        projectId: CASHIER_FIREBASE_CONFIG.projectId,
+        createdAt: new Date().toISOString(),
+        payload
+      };
+      const queue = loadPendingOps();
+      queue.push(operationDoc);
+      savePendingOps(queue);
+
+      if (!cashierFbReady || !cashierDb || !navigator.onLine) {
+        updateCashierCloudBadge();
+        return false;
+      }
+      try {
+        await cashierDb.collection(POS_OPS_COLLECTION).doc(opId).set(operationDoc, { merge: true });
+        savePendingOps(loadPendingOps().filter(item => item.id !== opId));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function syncCashierStateToCloud(stateObj) {
+      if (!cashierFbReady || !cashierDb || !navigator.onLine || syncingFromRemote) return;
+      const updatedAt = Number(stateObj?.updatedAt || Date.now());
+      try {
+        await cashierDb.collection(POS_STATE_DOC[0]).doc(POS_STATE_DOC[1]).set({
+          updatedAt,
+          updatedAtAr: new Date(updatedAt).toLocaleString("ar-EG"),
+          state: stateObj
+        }, { merge: false });
+      } catch (e) {}
+    }
+
+    function initCashierFirebase() {
+      if (!window.firebase) {
+        updateCashierCloudBadge();
+        return;
+      }
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(CASHIER_FIREBASE_CONFIG);
+        cashierDb = firebase.firestore();
+        cashierDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+        cashierFbReady = true;
+        updateCashierCloudBadge();
+        flushPendingOperations();
+
+        cashierDb.collection(POS_STATE_DOC[0]).doc(POS_STATE_DOC[1]).onSnapshot((doc) => {
+          if (!doc.exists) return;
+          const data = doc.data();
+          if (!data || !data.state) return;
+          const remoteTs = Number(data.updatedAt || data.state.updatedAt || 0);
+          const localSt = loadState();
+          if (remoteTs > Number(localSt.updatedAt || 0)) {
+            syncingFromRemote = true;
+            const norm = normalizeState({ ...data.state, updatedAt: remoteTs });
+            localStorage.setItem(STATE_KEY, JSON.stringify(norm));
+            writeSnapshotToIdb(norm);
+            populateBranchesSelect();
+            renderProductsGrid();
+            renderShiftSummary();
+            syncingFromRemote = false;
+          }
+        }, updateCashierCloudBadge);
+      } catch (e) {
+        cashierFbReady = false;
+        updateCashierCloudBadge();
+      }
+    }
+
+    function getCurrentBranch() {
+      const st = loadState();
+      const saved = localStorage.getItem(SELECTED_BRANCH_KEY);
+      if (saved && st.branches.includes(saved)) return saved;
+      return st.branches[0];
+    }
+
+    function getCashierName() {
+      return (document.getElementById("cashierNameInput")?.value || localStorage.getItem(CASHIER_NAME_KEY) || "كاشير الفرع").trim();
+    }
+
+    function saveCashierName() {
+      localStorage.setItem(CASHIER_NAME_KEY, getCashierName());
+    }
+
+    function populateBranchesSelect() {
+      const st = loadState();
+      const sel = document.getElementById("branchSelect");
+      if (!sel) return;
+      const cur = getCurrentBranch();
+      sel.innerHTML = st.branches.map(b => `<option value="${b}">${b}</option>`).join("");
+      sel.value = cur;
+    }
+
+    function onBranchChanged() {
+      const val = document.getElementById("branchSelect").value;
+      localStorage.setItem(SELECTED_BRANCH_KEY, val);
+      cart = [];
+      renderCart();
+      renderProductsGrid();
+      renderShiftSummary();
+    }
+
+    function setCategory(cat) {
+      activeCategory = cat;
+      document.querySelectorAll(".cat-btn").forEach(btn => {
+        const active = btn.getAttribute("data-cat") === cat;
+        btn.className = active
+          ? "cat-btn px-3 py-1 rounded-lg font-bold bg-blue-600 text-white shrink-0"
+          : "cat-btn px-3 py-1 rounded-lg font-semibold bg-gray-100 dark:bg-slate-800 shrink-0";
+      });
+      renderProductsGrid();
+    }
+
+    function renderProductsGrid() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const q = (document.getElementById("barcodeOrSearchInput")?.value || "").trim().toLowerCase();
+      const grid = document.getElementById("productsGrid");
+
+      const list = st.products.filter(p => {
+        const matchCat = activeCategory === "all" || p.cat === activeCategory;
+        const matchQ = !q || p.name.toLowerCase().includes(q) || String(p.barcode || "").toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      grid.innerHTML = list.map(p => {
+        const stock = Number((st.inventory[branch] && st.inventory[branch][p.id]) ?? 0);
+        const unitLabel = p.unitType === "weight" ? "كجم" : "قطعة";
+        return `
+          <button type="button" onclick="addProductToCart(${p.id}, ${p.unitType === "weight" ? 0.5 : 1})" class="text-right bg-white dark:bg-slate-900 hover:border-blue-500 border border-gray-200 dark:border-slate-800 rounded-2xl p-3 shadow-sm space-y-1 transition">
+            <div class="font-bold text-xs truncate">${p.name}</div>
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-blue-600 dark:text-blue-400">${Number(p.retail).toFixed(2)} ج.م / ${unitLabel}</span>
+              ${p.discount ? `<span class="bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 rounded font-bold">-${p.discount}%</span>` : ""}
+            </div>
+            <div class="text-[10px] ${stock <= 2 ? "text-red-500 font-bold" : "text-gray-400"}">المتاح: ${stock} ${unitLabel}</div>
+          </button>
+        `;
+      }).join("") || '<div class="col-span-full text-center text-gray-400 py-8">لا توجد أصناف مطابقة</div>';
+    }
+
+    function parseWeightedBarcode(code, products) {
+      const clean = String(code || "").trim();
+      const exact = products.find(p => String(p.barcode) === clean);
+      if (exact) return { product: exact, qty: exact.unitType === "weight" ? 0.5 : 1 };
+
+      if ((clean.startsWith("20") || clean.startsWith("21")) && clean.length >= 12) {
+        const prefix = clean.slice(0, 7);
+        const weightProduct = products.find(p => String(p.barcode).startsWith(prefix) && p.unitType === "weight");
+        if (weightProduct) {
+          const gramsOrKgRaw = clean.slice(7, 12);
+          const parsedQty = Number(gramsOrKgRaw) / 1000;
+          return { product: weightProduct, qty: parsedQty > 0 ? parsedQty : 0.5 };
+        }
+      }
+      return null;
+    }
+
+    function handleBarcodeOrSearchEnter() {
+      const inp = document.getElementById("barcodeOrSearchInput");
+      const val = (inp?.value || "").trim();
+      if (!val) return;
+      const st = loadState();
+      const match = parseWeightedBarcode(val, st.products);
+      if (match) {
+        addProductToCart(match.product.id, match.qty);
+        inp.value = "";
+        renderProductsGrid();
+      } else {
+        showPosToast("لم يتم العثور على باركود مطابق.", "warn");
+      }
+    }
+
+    function addProductToCart(productId, addQty = 1) {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const prod = st.products.find(p => Number(p.id) === Number(productId));
+      if (!prod) return;
+
+      const avail = Number((st.inventory[branch] && st.inventory[branch][prod.id]) ?? 0);
+      const existing = cart.find(item => Number(item.id) === Number(prod.id));
+      const nextQty = Number(((existing ? existing.qty : 0) + Number(addQty)).toFixed(3));
+
+      if (nextQty > avail) {
+        return showPosToast(`الرصيد المتاح (${avail}) لا يكفي للكمية المطلوبة.`, "error");
+      }
+
+      if (existing) {
+        existing.qty = nextQty;
+      } else {
+        cart.push({
+          id: prod.id,
+          name: prod.name,
+          unitType: prod.unitType || "unit",
+          retail: Number(prod.retail || 0),
+          discount: Number(prod.discount || 0),
+          qty: Number(Number(addQty).toFixed(3))
+        });
+      }
+      renderCart();
+    }
+
+    function updateCartQty(idx, delta) {
+      const item = cart[idx];
+      if (!item) return;
+      const step = item.unitType === "weight" ? 0.25 : 1;
+      const next = Number((item.qty + delta * step).toFixed(3));
+      if (next <= 0) {
+        cart.splice(idx, 1);
+      } else {
+        const st = loadState();
+        const branch = getCurrentBranch();
+        const avail = Number((st.inventory[branch] && st.inventory[branch][item.id]) ?? 0);
+        if (next > avail) return showPosToast(`الحد الأقصى المتاح في الفرع: ${avail}`, "error");
+        item.qty = next;
+      }
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      renderCart();
+    }
+
+    function getCartTotals() {
+      let subtotal = 0;
+      let discountTotal = 0;
+      cart.forEach(item => {
+        const lineSub = Number(item.retail) * Number(item.qty);
+        const lineDisc = lineSub * (Number(item.discount || 0) / 100);
+        subtotal += lineSub;
+        discountTotal += lineDisc;
+      });
+      const total = Math.max(0, subtotal - discountTotal);
+      return {
+        subtotal: Number(subtotal.toFixed(2)),
+        discountTotal: Number(discountTotal.toFixed(2)),
+        total: Number(total.toFixed(2))
+      };
+    }
+
+    function updateChangePreview() {
+      const { total } = getCartTotals();
+      const method = document.getElementById("paymentMethodSelect")?.value || "cash";
+      const received = Number(document.getElementById("cashReceivedInput")?.value || 0);
+      const lbl = document.getElementById("changeDueLabel");
+      if (!lbl) return;
+      if (method !== "cash" || received <= 0) {
+        lbl.textContent = "0.00 ج.م";
+        return;
+      }
+      lbl.textContent = `${Math.max(0, received - total).toFixed(2)} ج.م`;
+    }
+
+    function renderCart() {
+      const box = document.getElementById("cartItemsBox");
+      if (!box) return;
+      if (cart.length === 0) {
+        box.innerHTML = '<div class="text-gray-400 text-center py-6">السلة فارغة — اختر صنفاً أو امسح باركود</div>';
+      } else {
+        box.innerHTML = cart.map((item, idx) => {
+          const lineNet = (item.retail * item.qty) * (1 - (item.discount || 0) / 100);
+          const u = item.unitType === "weight" ? "كجم" : "قطعة";
+          return `
+            <div class="flex items-center justify-between gap-2 bg-gray-50 dark:bg-slate-800/70 rounded-xl p-2">
+              <div class="min-w-0">
+                <div class="font-bold truncate">${item.name}</div>
+                <div class="text-[10px] text-gray-500">${item.qty} ${u} × ${item.retail} ج.م</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="updateCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-gray-200 dark:bg-slate-700 font-bold">-</button>
+                <span class="font-bold min-w-[34px] text-center">${item.qty}</span>
+                <button type="button" onclick="updateCartQty(${idx}, 1)" class="w-6 h-6 rounded bg-gray-200 dark:bg-slate-700 font-bold">+</button>
+                <strong class="min-w-[58px] text-left">${lineNet.toFixed(2)}</strong>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      const { subtotal, discountTotal, total } = getCartTotals();
+      document.getElementById("cartSubtotal").textContent = `${subtotal.toFixed(2)} ج.م`;
+      document.getElementById("cartDiscountTotal").textContent = `${discountTotal.toFixed(2)} ج.م`;
+      document.getElementById("cartGrandTotal").textContent = `${total.toFixed(2)} ج.م`;
+      updateChangePreview();
+    }
+
+    async function checkoutSale() {
+      if (cart.length === 0) return showPosToast("أضف أصنافاً للفاتورة أولاً.", "error");
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const cashier = getCashierName();
+      const method = document.getElementById("paymentMethodSelect").value;
+      const paymentMap = { cash: "نقدي (كاش)", card: "فيزا / بطاقة", instapay: "إنستا باي / محفظة" };
+      const { subtotal, discountTotal, total } = getCartTotals();
+
+      st.lastInvoiceSeq = Number(st.lastInvoiceSeq || 5102) + 1;
+      const invoiceId = `INV-${st.lastInvoiceSeq}`;
+      const nowText = new Date().toLocaleString("ar-EG");
+
+      const soldItems = cart.map(item => ({
+        id: item.id,
+        name: item.name,
+        unitType: item.unitType,
+        qty: item.qty,
+        retail: item.retail,
+        discount: item.discount,
+        lineTotal: Number(((item.retail * item.qty) * (1 - (item.discount || 0) / 100)).toFixed(2))
+      }));
+
+      soldItems.forEach(s => {
+        if (!st.inventory[branch]) st.inventory[branch] = {};
+        const cur = Number(st.inventory[branch][s.id] || 0);
+        st.inventory[branch][s.id] = Math.max(0, Number((cur - s.qty).toFixed(3)));
+      });
+
+      const invoiceObj = {
+        id: invoiceId,
+        branch,
+        cashier,
+        method,
+        paymentLabel: paymentMap[method] || method,
+        subtotal,
+        discountTotal,
+        total,
+        items: soldItems,
+        createdAtText: nowText
+      };
+
+      st.invoices.unshift(invoiceObj);
+      st.dailySales = Number((Number(st.dailySales || 0) + total).toFixed(2));
+      st.ordersCount = Number(st.ordersCount || 0) + 1;
+      st.activities.unshift({
+        color: "bg-emerald-500",
+        title: `فاتورة #${invoiceId} (${branch})`,
+        desc: `الكاشير: ${cashier} • الإجمالي: ${total.toFixed(2)} ج.م (${invoiceObj.paymentLabel})`,
+        time: nowText
+      });
+
+      cart = [];
+      document.getElementById("cashReceivedInput").value = "";
+      renderCart();
+      saveState(st, true);
+      await recordPosOperation("sale_invoice", invoiceObj);
+      showPosToast(`تم إصدار الفاتورة #${invoiceId} ومزامنتها.`);
+    }
+
+    function openOpeningCashModal() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      document.getElementById("modalOpeningCashInput").value = Number(st.openingCashByBranch[branch] || 0);
+      document.getElementById("openingCashModal").classList.remove("hidden");
+    }
+
+    async function saveOpeningCashFromModal() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const cashier = getCashierName();
+      const amount = Math.max(0, Number(document.getElementById("modalOpeningCashInput").value) || 0);
+      st.openingCashByBranch[branch] = amount;
+      const nowText = new Date().toLocaleString("ar-EG");
+      st.activities.unshift({
+        color: "bg-amber-500",
+        title: `تحديث عهدة (${branch})`,
+        desc: `بواسطة ${cashier} — العهدة: ${amount.toFixed(2)} ج.م`,
+        time: nowText
+      });
+      closeModal("openingCashModal");
+      saveState(st, true);
+      await recordPosOperation("opening_cash", { branch, cashier, amount, updatedAtText: nowText });
+      showPosToast("تم تحديث عهدة الفرع.");
+    }
+
+    function openRefundModal() {
+      document.getElementById("refundInvoiceIdInput").value = "";
+      document.getElementById("refundAmountInput").value = "";
+      document.getElementById("refundModal").classList.remove("hidden");
+    }
+
+    async function submitRefund() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const cashier = getCashierName();
+      const invoiceId = (document.getElementById("refundInvoiceIdInput").value || "").trim() || "غير محدد";
+      const amount = Number(document.getElementById("refundAmountInput").value);
+      if (!amount || amount <= 0) return showPosToast("أدخل قيمة مرتجع صحيحة.", "error");
+
+      const targetInv = st.invoices.find(i => i.id === invoiceId);
+      if (targetInv && Array.isArray(targetInv.items)) {
+        targetInv.items.forEach(it => {
+          if (!st.inventory[branch]) st.inventory[branch] = {};
+          st.inventory[branch][it.id] = Number(((Number(st.inventory[branch][it.id] || 0)) + Number(it.qty || 0)).toFixed(3));
+        });
+      }
+
+      const refundId = `REF-${Date.now().toString().slice(-5)}`;
+      const nowText = new Date().toLocaleString("ar-EG");
+      const refundObj = { id: refundId, invoiceId, branch, cashier, total: amount, createdAtText: nowText };
+      st.returns.unshift(refundObj);
+      st.activities.unshift({
+        color: "bg-red-500",
+        title: `مرتجع #${refundId} (${branch})`,
+        desc: `لفاتورة ${invoiceId} • القيمة: ${amount.toFixed(2)} ج.م • الكاشير: ${cashier}`,
+        time: nowText
+      });
+
+      closeModal("refundModal");
+      saveState(st, true);
+      await recordPosOperation("refund", refundObj);
+      showPosToast(`تم تسجيل المرتجع #${refundId}.`);
+    }
+
+    function openCloseShiftModal() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const opening = Number(st.openingCashByBranch[branch] || 0);
+      const branchInvs = st.invoices.filter(i => i.branch === branch);
+      const grossSales = branchInvs.reduce((s, i) => s + Number(i.total || 0), 0);
+      const branchRefunds = st.returns.filter(r => r.branch === branch).reduce((s, r) => s + Number(r.total || 0), 0);
+      const netSales = Math.max(0, grossSales - branchRefunds);
+      const expectedCash = Number((opening + netSales).toFixed(2));
+
+      document.getElementById("shiftExpectedSummary").innerHTML = `
+        <div>الفرع: <strong>${branch}</strong></div>
+        <div>فواتير الوردية: <strong>${branchInvs.length}</strong> • الصافي: <strong>${netSales.toFixed(2)} ج.م</strong></div>
+        <div class="text-blue-600 font-bold">الكاش المتوقع في الدرج: ${expectedCash.toFixed(2)} ج.م</div>
+      `;
+      document.getElementById("actualCashInput").value = expectedCash;
+      document.getElementById("closeShiftModal").classList.remove("hidden");
+    }
+
+    async function confirmCloseShift() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const cashier = getCashierName();
+      const actualCash = Math.max(0, Number(document.getElementById("actualCashInput").value) || 0);
+      const opening = Number(st.openingCashByBranch[branch] || 0);
+
+      const branchInvs = st.invoices.filter(i => i.branch === branch);
+      const otherInvs = st.invoices.filter(i => i.branch !== branch);
+      const grossSales = branchInvs.reduce((s, i) => s + Number(i.total || 0), 0);
+      const branchRefunds = st.returns.filter(r => r.branch === branch).reduce((s, r) => s + Number(r.total || 0), 0);
+      const netSales = Math.max(0, grossSales - branchRefunds);
+      const expectedCash = Number((opening + netSales).toFixed(2));
+
+      const soldMap = {};
+      branchInvs.forEach(inv => {
+        (inv.items || []).forEach(it => {
+          if (!soldMap[it.id]) {
+            soldMap[it.id] = { id: it.id, name: it.name, unitType: it.unitType, qty: 0, value: 0 };
+          }
+          soldMap[it.id].qty = Number((soldMap[it.id].qty + Number(it.qty || 0)).toFixed(3));
+          soldMap[it.id].value = Number((soldMap[it.id].value + Number(it.lineTotal || 0)).toFixed(2));
+        });
+      });
+
+      const shiftId = `SHF-${Date.now().toString().slice(-5)}`;
+      const closedAtText = new Date().toLocaleString("ar-EG");
+
+      const shiftReport = {
+        id: shiftId,
+        branch,
+        cashier,
+        closedAtText,
+        ordersCount: branchInvs.length,
+        invoicesCountArchived: branchInvs.length,
+        netSales,
+        expectedCash,
+        actualCash,
+        soldItemsSummary: Object.values(soldMap)
+      };
+
+      branchInvs.forEach(inv => {
+        st.archivedInvoices.unshift({ ...inv, shiftId, archivedAtText: closedAtText });
+      });
+
+      st.invoices = otherInvs;
+      st.shiftsHistory.unshift(shiftReport);
+      st.activities.unshift({
+        color: "bg-amber-500",
+        title: `إقفال وردية #${shiftId} (${branch})`,
+        desc: `الكاشير: ${cashier} • الصافي: ${netSales.toFixed(2)} ج.م • الفعلي: ${actualCash.toFixed(2)} ج.م`,
+        time: closedAtText
+      });
+
+      closeModal("closeShiftModal");
+      saveState(st, true);
+      await recordPosOperation("close_shift", shiftReport);
+      showPosToast(`تم إقفال الوردية #${shiftId} وأرشفة الفواتير.`);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id)?.classList.add("hidden");
+    }
+
+    function renderShiftSummary() {
+      const st = loadState();
+      const branch = getCurrentBranch();
+      const opening = Number(st.openingCashByBranch[branch] || 0);
+      const bInvs = st.invoices.filter(i => i.branch === branch);
+      const bSales = bInvs.reduce((s, i) => s + Number(i.total || 0), 0);
+
+      document.getElementById("shiftOpeningBadge").textContent = `عهدة: ${opening.toFixed(0)} ج.م`;
+      document.getElementById("branchActiveSalesLabel").textContent = `${bSales.toFixed(2)} ج.م`;
+      document.getElementById("branchActiveOrdersLabel").textContent = String(bInvs.length);
+    }
+
+    applyPosTheme();
+    const savedCashier = localStorage.getItem(CASHIER_NAME_KEY);
+    if (savedCashier) document.getElementById("cashierNameInput").value = savedCashier;
+    populateBranchesSelect();
+    renderProductsGrid();
+    renderCart();
+    renderShiftSummary();
+    initCashierFirebase();
+
+    window.addEventListener("online", () => {
+      updateCashierCloudBadge();
+      flushPendingOperations();
+      syncCashierStateToCloud(loadState());
+    });
+    window.addEventListener("offline", updateCashierCloudBadge);
+  </script>
+</body>
+</html>
